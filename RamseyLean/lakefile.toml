@@ -1,0 +1,10 @@
+name = "RamseyLean"
+version = "0.1.0"
+defaultTargets = ["ramseylean"]
+
+[[lean_lib]]
+name = "RamseyLean"
+
+[[lean_exe]]
+name = "ramseylean"
+root = "Main"
