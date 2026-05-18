@@ -7,18 +7,53 @@ import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.Ring
 
 /-!
-This file starts the non-certificate formalization of the proof in
-`RamseyProof/main.tex`.
+This file is the direct, non-certificate formalization of the upper-bound
+part of `RamseyProof/main.tex`.
 
-The first ingredient below is Goodman's identity in the ordered-triple form
-used by the proof:
+The LaTeX theorem states `R(B_8,B_10) = 37`.  This Lean file proves the
+upper-bound statement used in that theorem:
 
-* an ordered monochromatic triangle in `G`;
-* an ordered monochromatic triangle in `Gᶜ`;
-* or an ordered mixed pair around a first vertex.
+`b8b10_upper_bound_actual : B8B10UpperBoundStatement`
 
-Summed over all ordered triples of distinct vertices, these contribute exactly
-one unit per ordered triple after the standard symmetry cancellations.
+In words: every graph on the fixed vertex type `Fin 37` contains a copy of
+`B_8`, or its complement contains a copy of `B_10`.  The already-known lower
+bound cited in the LaTeX introduction is external to this formalization.
+
+Roadmap from the LaTeX proof to this file:
+
+* LaTeX: "Because `G` contains no `B_8`, every edge has `c_G(u,v) <= 7`."
+  Lean: `containsBook_of_le_commonNeighborCount`,
+  `edgeBookCapB8_of_not_containsBook`, and
+  `complementBookCapB10_of_not_containsBook_compl`.
+
+* LaTeX equations `(trianglecaps)`, `(goodman)`, and `(quadraticineq)`.
+  Lean: the unordered triangle counts are replaced by ordered counts to avoid
+  divisions.  `orientedCommonNeighborSum G` is `6T`, the same expression for
+  `G^c` is `6 Tbar`, and `actualDegreeProductSum G` is
+  `sum_x d(x)(36-d(x))`.  The ordered Goodman identity is
+  `goodman_actual`, and the final inequality is
+  `quadratic_ineq_of_actual_caps`.
+
+* LaTeX: the quadratic `f(d) = 106d - 3d^2` has unique integer maximum at
+  `d = 18`, so the graph is `18`-regular.
+  Lean: `localQuadraticInt_le_936`,
+  `localQuadraticInt_eq_936_iff`, and `regular_of_actual_caps`.
+
+* LaTeX: equality propagates through the triangle caps, giving
+  `c_G(u,v)=7` on edges, `c_{G^c}(u,v)=9` on complement edges, and then
+  `c_G(u,v)=10` on nonedges.  Hence a counterexample would be
+  `SRG(37,18,7,10)`.
+  Lean: `commonNeighborCount_eq_7_of_actual_caps`,
+  `commonNeighborCount_compl_eq_9_of_actual_caps`,
+  `commonNeighborCount_eq_10_of_not_adj_of_compl_eq_9`, and
+  `isSRGWith37_18_7_10_of_actual_caps`.
+
+* LaTeX: the spectral contradiction uses irrational conjugate eigenvalues
+  `(-3 +- sqrt(41))/2`.
+  Lean: `no_isSRGWith37_18_7_10` proves an equivalent obstruction over
+  `ZMod 41`.  Reducing modulo the discriminant turns the nontrivial
+  eigenvalue polynomial into a repeated-root/nilpotent condition; the trace of
+  the resulting nilpotent matrix is forced to be both zero and nonzero.
 -/
 
 open scoped BigOperators
@@ -27,6 +62,18 @@ open Finset
 namespace RamseyLean
 
 namespace Actual
+
+/-!
+## Ordered counting objects
+
+The paper writes `T` and `Tbar` for ordinary triangle counts.  Lean instead
+counts ordered triples of distinct vertices.  This makes Goodman's identity
+integer-valued throughout:
+
+* one triangle contributes `6` ordered monochromatic triples;
+* the mixed term `actualDegreeProductSum` is already naturally ordered by a
+  chosen first vertex, a neighbor, and a nonneighbor.
+-/
 
 abbrev Triple := Vertex × Vertex × Vertex
 
@@ -96,6 +143,15 @@ def degreeQuadraticTermInt (G : SimpleGraph Vertex) [DecidableRel G.Adj]
 def degreeQuadraticSumInt (G : SimpleGraph Vertex) [DecidableRel G.Adj] : Int :=
   ∑ v : Vertex, degreeQuadraticTermInt G v
 
+/-!
+## The quadratic maximum
+
+This block formalizes the paragraph after LaTeX equation `(quadraticineq)`.
+The type `Fin 37` packages the fact that every degree is one of the integers
+`0, ..., 36`; `decide +revert` checks the finite arithmetic statement that
+`106d - 3d^2 <= 936`, with equality exactly at `d = 18`.
+-/
+
 theorem localQuadraticInt_le_936 (d : Fin 37) : localQuadraticInt d ≤ 936 := by
   decide +revert
 
@@ -148,6 +204,15 @@ theorem commonNeighborCount_eq_filter_card
   rw [Fintype.card_subtype]
   rfl
 
+/--
+LaTeX correspondence: the sentence "if an edge `uv` has at least `n` common
+neighbors, then those common neighbors together with `uv` form a copy of
+`B_n`."
+
+The proof constructs an explicit `SimpleGraph.Copy` of `bookGraph n`:
+vertices `0` and `1` of the book are sent to the spine edge `u,v`, and the
+remaining book vertices are injected into the common-neighbor set.
+-/
 theorem containsBook_of_le_commonNeighborCount
     (G : SimpleGraph Vertex) [DecidableRel G.Adj] {n : Nat} {u v : Vertex}
     (huv : G.Adj u v) (hle : n ≤ commonNeighborCount G u v) :
@@ -321,6 +386,10 @@ theorem containsBook_of_le_commonNeighborCount
     change Function.Injective φ
     exact hφ_injective⟩
 
+/--
+LaTeX correspondence: "Because `G` contains no `B_8`, every edge satisfies
+`c_G(u,v) <= 7`."
+-/
 theorem edgeBookCapB8_of_not_containsBook
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hno : ¬ ContainsBook 8 G) : edgeBookCapB8 G := by
@@ -329,6 +398,10 @@ theorem edgeBookCapB8_of_not_containsBook
   have hge : 8 ≤ commonNeighborCount G u v := by omega
   exact hno (containsBook_of_le_commonNeighborCount G huv hge)
 
+/--
+LaTeX correspondence: "Because `Gbar` contains no `B_10`, every edge of
+`Gbar` has at most `9` common neighbors in `Gbar`."
+-/
 theorem complementBookCapB10_of_not_containsBook_compl
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hno : ¬ ContainsBook 10 Gᶜ) : complementBookCapB10 G := by
@@ -336,6 +409,20 @@ theorem complementBookCapB10_of_not_containsBook_compl
   by_contra hle
   have hge : 10 ≤ commonNeighborCount Gᶜ u v := by omega
   exact hno (containsBook_of_le_commonNeighborCount Gᶜ huv hge)
+
+/-!
+## Translating triangle and mixed counts
+
+The next two theorems identify the algebraic objects used later:
+
+* `orientedCommonNeighborSum_eq_triangleTripleCount` says that summing
+  common-neighbor counts over oriented edges is the ordered triangle count.
+  This is the Lean version of `3T = sum_{uv in E(G)} c_G(u,v)`, multiplied by
+  `2` because ordered edges are used.
+* `actualDegreeProductSum_eq_mixedTripleCount` says
+  `sum_x d(x)d_{G^c}(x)` counts ordered mixed triples.  This is the degree
+  product in Goodman's identity.
+-/
 
 set_option maxHeartbeats 400000 in
 theorem orientedCommonNeighborSum_eq_triangleTripleCount
@@ -458,6 +545,11 @@ theorem orderedTriangleCount_eq_orientedCommonNeighborSum
   rw [orderedTriangleCount_eq_triangleTripleCount,
     orientedCommonNeighborSum_eq_triangleTripleCount]
 
+/--
+LaTeX correspondence: the first half of equation `(trianglecaps)`, written in
+ordered form.  The right side is `7 * sum_x d(x) = 14e`, which is twice
+LaTeX's `7e` bound because each edge is counted in both orientations.
+-/
 theorem orientedCommonNeighborSum_le_of_edgeBookCapB8
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hcap : edgeBookCapB8 G) :
@@ -471,6 +563,10 @@ theorem orientedCommonNeighborSum_le_of_edgeBookCapB8
     _ = 7 * ∑ u : Vertex, G.degree u := by
       simp [SimpleGraph.card_neighborFinset_eq_degree, Finset.mul_sum, mul_comm]
 
+/--
+LaTeX correspondence: the complement half of equation `(trianglecaps)`,
+again in ordered form: `6 Tbar <= 9 * sum_x d_{G^c}(x)`.
+-/
 theorem orientedCommonNeighborSum_compl_le_of_complementBookCapB10
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hcap : complementBookCapB10 G) :
@@ -531,6 +627,14 @@ private def rotateRight : Triple ≃ Triple where
     intro t
     rcases t with ⟨a, b, c⟩
     rfl
+
+/-!
+The following permutations of ordered triples are bookkeeping for Goodman.
+They justify the symmetry cancellations that are implicit in the LaTeX phrase
+"Goodman's identity gives ...".  After expanding the indicator functions into
+`0`/`1` adjacency variables, these bijections show that the sums of the
+linear and quadratic error terms match and cancel.
+-/
 
 private theorem map_orderedTriples_swapSecondThird :
     orderedTriples.map swapSecondThird.toEmbedding = orderedTriples := by
@@ -675,7 +779,17 @@ private theorem orderedTriangleAdjInt_compl_sum_eq
   rcases hdist with ⟨h₁₂, h₁₃, h₂₃⟩
   rw [adjInt_compl_eq G h₁₂, adjInt_compl_eq G h₁₃, adjInt_compl_eq G h₂₃]
 
-/-- Goodman counting in the ordered-triple form used by the actual proof. -/
+/--
+LaTeX correspondence: equation `(goodman)`, multiplied by `6`.
+
+In paper notation this theorem is
+
+`6T + 6 Tbar + 3 * sum_x d(x)(36-d(x)) = 6 * binom(37,3)`.
+
+The right side is `46620`.  The mixed term has coefficient `3` because each
+unordered triple with exactly one or two edges contributes three ordered
+choices of the distinguished vertex.
+-/
 theorem goodman_ordered
     (G : SimpleGraph Vertex) [DecidableRel G.Adj] :
     orderedTriangleCount G + orderedTriangleCount Gᶜ + 3 * orderedMixedCount G = 46620 := by
@@ -744,6 +858,16 @@ theorem goodman_actual
     orderedMixedCount_eq_actualDegreeProductSum G] at h
   exact h
 
+/--
+Algebraic bridge to LaTeX equation `(quadraticineq)`.
+
+For each vertex degree `d`,
+
+`106d - 3d^2 + 2d = 3*d*(36-d)`.
+
+After summing over vertices, this rewrites the Goodman degree-product term
+into the quadratic expression used in the LaTeX proof.
+-/
 theorem actual_quadratic_relation_int
     (G : SimpleGraph Vertex) [DecidableRel G.Adj] :
     degreeQuadraticSumInt G + 2 * (∑ v : Vertex, (G.degree v : Int)) =
@@ -785,6 +909,15 @@ theorem sum_degrees_compl_add_sum_degrees
     _ = 1332 := by
       simp [Vertex, Fintype.card_fin]
 
+/--
+LaTeX correspondence: combine `(trianglecaps)`, `(goodman)`,
+`ebar = binom(37,2)-e`, and `2e = sum_x d(x)` to obtain
+equation `(quadraticineq)`.
+
+In Lean this is done in ordered form.  The hypotheses `hB8` and `hB10` are the
+two book caps; `goodman_actual` is the ordered Goodman identity; and
+`actual_quadratic_relation_int` performs the final algebraic rewrite.
+-/
 theorem quadratic_ineq_of_actual_caps
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hB8 : edgeBookCapB8 G)
@@ -815,6 +948,23 @@ theorem regular_of_actual_caps
     (hB10 : complementBookCapB10 G) :
     G.IsRegularOfDegree 18 :=
   regular_of_quadratic_ineq_int G (quadratic_ineq_of_actual_caps G hB8 hB10)
+
+/-!
+## Equality propagation after regularity
+
+This section formalizes the part of the LaTeX proof beginning with
+"Thus `G` is `18`-regular" and ending with the forced
+`SRG(37,18,7,10)`.
+
+Once all degrees are `18`, the two sides of Goodman's identity and the two
+book-cap inequalities have the same total value.  Since every summand is
+bounded above by the appropriate cap, equality of the sums forces equality
+term by term:
+
+* each edge has exactly `7` common neighbors;
+* each complement edge has exactly `9` complement-common-neighbors;
+* each nonedge of `G` then has exactly `10` common neighbors in `G`.
+-/
 
 theorem sum_degrees_eq_of_regular_18
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
@@ -849,6 +999,13 @@ theorem actualDegreeProductSum_eq_of_regular_18
     _ = 11988 := by
       simp [Vertex, Fintype.card_fin]
 
+/--
+LaTeX correspondence: after substituting the `18`-regular degree sequence,
+Goodman's identity and the cap estimates both evaluate to equality.
+
+In ordered form the exact totals are `4662` for `G` and `5994` for `G^c`;
+these are `6T = 6*777` and `6Tbar = 6*999`.
+-/
 theorem orientedCommonNeighborSum_eq_of_actual_caps
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hreg : G.IsRegularOfDegree 18)
@@ -865,6 +1022,13 @@ theorem orientedCommonNeighborSum_eq_of_actual_caps
   have hcapC := orientedCommonNeighborSum_compl_le_of_complementBookCapB10 G hB10
   constructor <;> omega
 
+/--
+LaTeX correspondence: equation `(lambda)`, `c_G(u,v)=7` for every edge.
+
+The proof uses a common Lean pattern for "sum of bounded terms reaches the
+sum of the bounds": first force equality in the outer sum over vertices, then
+force equality in the inner sum over neighbors.
+-/
 theorem commonNeighborCount_eq_7_of_actual_caps
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hreg : G.IsRegularOfDegree 18)
@@ -906,6 +1070,11 @@ theorem commonNeighborCount_eq_7_of_actual_caps
     exact (Finset.sum_eq_sum_iff_of_le hinner_le).mp hu_eq
   exact hinner_eq v (by simpa using huv)
 
+/--
+LaTeX correspondence: equation `(cn)`, `c_{Gbar}(u,v)=9` for every complement
+edge.  This is the same equality-in-a-sum argument as the previous theorem,
+applied to `G^c`.
+-/
 theorem commonNeighborCount_compl_eq_9_of_actual_caps
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hreg : G.IsRegularOfDegree 18)
@@ -948,6 +1117,10 @@ theorem commonNeighborCount_compl_eq_9_of_actual_caps
     exact (Finset.sum_eq_sum_iff_of_le hinner_le).mp hu_eq
   exact hinner_eq v (by simpa using huv)
 
+/--
+LaTeX correspondence: for nonadjacent `u,v`, the paper writes
+`|N(u) union N(v)| = 18 + 18 - c = 36 - c`.
+-/
 theorem card_neighborFinset_union_eq_of_regular_18
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hreg : G.IsRegularOfDegree 18) (u v : Vertex) :
@@ -963,6 +1136,11 @@ theorem card_neighborFinset_union_eq_of_regular_18
     rw [hreg u]
     omega
 
+/--
+LaTeX correspondence: among the remaining `35` vertices, the vertices
+adjacent to neither `u` nor `v` are exactly the complement-common-neighbors.
+This gives the formula used just before equation `(mu)`.
+-/
 theorem commonNeighborCount_compl_eq_card_compl_union_sub_two
     (G : SimpleGraph Vertex) [DecidableRel G.Adj] {u v : Vertex}
     (hne : u ≠ v) (hna : ¬G.Adj u v) :
@@ -984,6 +1162,12 @@ theorem commonNeighborCount_compl_eq_card_compl_union_sub_two
       Finset.mem_singleton]
     rintro (rfl | rfl) <;> simpa [SimpleGraph.adj_comm] using hna
 
+/--
+LaTeX correspondence: equation `(mu)`, `c_G(u,v)=10` for every nonedge.
+
+The hypotheses say `u,v` are a nonedge in `G` and have `9` common neighbors
+in `G^c`; the preceding two counting formulas reduce this to arithmetic.
+-/
 theorem commonNeighborCount_eq_10_of_not_adj_of_compl_eq_9
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hreg : G.IsRegularOfDegree 18) {u v : Vertex}
@@ -994,6 +1178,10 @@ theorem commonNeighborCount_eq_10_of_not_adj_of_compl_eq_9
   have hcomp := commonNeighborCount_compl_eq_card_compl_union_sub_two G hne hna
   omega
 
+/--
+LaTeX correspondence: "Therefore any hypothetical witness would have to be a
+strongly regular graph with parameters `(37,18,7,10)`."
+-/
 theorem isSRGWith37_18_7_10_of_actual_caps
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hB8 : edgeBookCapB8 G)
@@ -1029,6 +1217,29 @@ private theorem zmod41_neg666_eq_31 : (-666 : ZMod 41) = 31 := by
 private theorem zmod41_31_ne_zero : (31 : ZMod 41) ≠ 0 := by
   native_decide
 
+/--
+LaTeX correspondence: the final spectral contradiction excluding
+`SRG(37,18,7,10)`.
+
+The paper diagonalizes over a quadratic extension and observes that the two
+nontrivial eigenvalues `(-3 +- sqrt(41))/2` must occur with equal
+multiplicity, which contradicts the trace.
+
+Lean proves the same obstruction by reducing modulo the discriminant `41`.
+For an `SRG(37,18,7,10)` with adjacency matrix `A`, the SRG relation is
+
+`A^2 = 8I - 3A + 10J`.
+
+Put `B = 2A + 3I`.  Over `ZMod 41`, the relation gives `B^2 = -J`.
+Because the graph is `18`-regular, `B` acts on the all-ones direction as
+`39`, and the rank-one correction `N = B - 21J` satisfies `N^2 = 0`.
+Thus `N` is nilpotent, so mathlib's nilpotent-trace theorem gives
+`trace N = 0`.
+
+But a direct trace computation gives `trace N = 31` in `ZMod 41`, and
+`31 != 0`.  This is the finite-field version of the irrational-eigenvalue
+trace contradiction in the LaTeX proof.
+-/
 theorem no_isSRGWith37_18_7_10
     (G : SimpleGraph Vertex) [DecidableRel G.Adj] :
     ¬G.IsSRGWith 37 18 7 10 := by
@@ -1045,6 +1256,7 @@ theorem no_isSRGWith37_18_7_10
   let J : Matrix Vertex Vertex R := Matrix.of fun _ _ => (1 : R)
   let B : Matrix Vertex Vertex R := (2 : R) • A + (3 : R) • (1 : Matrix Vertex Vertex R)
   let N : Matrix Vertex Vertex R := B - (21 : R) • J
+  -- Complement adjacency matrix: `A(G^c) = J - I - A(G)`.
   have hC : Gᶜ.adjMatrix R = J - (1 : Matrix Vertex Vertex R) - A := by
     ext i j
     by_cases hij : i = j
@@ -1053,6 +1265,8 @@ theorem no_isSRGWith37_18_7_10
     · by_cases hadj : G.Adj i j
       · simp [A, J, SimpleGraph.compl_adj, hij, hadj]
       · simp [A, J, SimpleGraph.compl_adj, hij, hadj]
+  -- The mathlib SRG matrix identity specializes to the paper's
+  -- `A^2 = 18I + 7A + 10(J-I-A) = 8I - 3A + 10J`.
   have hA2 : A ^ 2 = (8 : R) • (1 : Matrix Vertex Vertex R) -
       (3 : R) • A + (10 : R) • J := by
     have hraw0 := hsrg.matrix_eq (α := R)
@@ -1072,7 +1286,9 @@ theorem no_isSRGWith37_18_7_10
       · simp [A, J, hij, hadj]
         norm_num
       · simp [A, J, hij, hadj]
-        
+
+  -- Completing the square: with `B = 2A+3I`, the discriminant term `41I`
+  -- vanishes modulo `41`, leaving `B^2 = 40J = -J`.
   have hB2 : B ^ 2 = (40 : R) • J := by
     change ((2 : R) • A + (3 : R) • (1 : Matrix Vertex Vertex R)) ^ 2 = (40 : R) • J
     calc
@@ -1095,6 +1311,8 @@ theorem no_isSRGWith37_18_7_10
             norm_num
           · simp [A, J, hij, hadj]
             norm_num
+  -- Regularity of the SRG says the all-ones matrix is an eigenmatrix for
+  -- left and right multiplication by `A`: `AJ = JA = 18J`.
   have hAJ : A * J = (18 : R) • J := by
     ext i j
     calc
@@ -1121,6 +1339,7 @@ theorem no_isSRGWith37_18_7_10
       _ = 18 := by
         rw [hsrg.regular j]
         norm_num
+  -- Therefore `B = 2A+3I` satisfies `BJ = JB = 39J` over `ZMod 41`.
   have hBJ : B * J = (39 : R) • J := by
     change ((2 : R) • A + (3 : R) • (1 : Matrix Vertex Vertex R)) * J = (39 : R) • J
     calc
@@ -1148,6 +1367,9 @@ theorem no_isSRGWith37_18_7_10
   have hJ2 : J ^ 2 = (37 : R) • J := by
     ext i j
     simp [pow_two, Matrix.mul_apply, J, Vertex, Fintype.card_fin]
+  -- The correction `21J` kills the all-ones component and turns `B` into a
+  -- nilpotent matrix.  This is the mod-41 replacement for splitting the
+  -- nontrivial eigenspace into the two conjugate irrational eigenvalues.
   have hN2 : N ^ 2 = 0 := by
     change (B - (21 : R) • J) ^ 2 = 0
     calc
@@ -1166,6 +1388,8 @@ theorem no_isSRGWith37_18_7_10
   have hnil : IsNilpotent N := ⟨2, by simpa [pow_two] using hN2⟩
   have htrace_zero : Matrix.trace N = 0 :=
     (Matrix.isNilpotent_trace_of_isNilpotent hnil).eq_zero
+  -- Direct trace computation: `trace(2A+3I-21J) = 0 + 3*37 - 21*37`,
+  -- which is `31` modulo `41`.
   have htrace : Matrix.trace N = (31 : R) := by
     simp [N, B, A, J, Matrix.trace, Vertex, Fintype.card_fin]
     show (-666 : ZMod 41) = 31
@@ -1176,6 +1400,12 @@ theorem no_isSRGWith37_18_7_10
     exact zmod41_31_ne_zero
   exact h31 hbad
 
+/--
+LaTeX correspondence: the contradiction assumption at the start of Section 2.
+If `G` has no `B_8` and `G^c` has no `B_10`, the book-cap lemmas give the
+two cap hypotheses, equality propagation gives `SRG(37,18,7,10)`, and the
+spectral theorem above contradicts that SRG.
+-/
 theorem no_counterexample_of_actual_formalization
     (G : SimpleGraph Vertex) [DecidableRel G.Adj]
     (hnoB8 : ¬ ContainsBook 8 G)
@@ -1185,6 +1415,17 @@ theorem no_counterexample_of_actual_formalization
   exact no_isSRGWith37_18_7_10 G
     (isSRGWith37_18_7_10_of_actual_caps G hB8 hB10)
 
+/--
+Main theorem of this file.
+
+This is the Lean statement of the LaTeX sentence:
+"it is enough to prove that every graph on `37` vertices contains `B_8` or
+its complement contains `B_10`."
+
+The theorem proves the upper bound `R(B_8,B_10) <= 37` for the fixed
+mathlib vertex type `Fin 37`.  The cited lower bound
+`R(B_8,B_10) >= 37` is not part of this Lean development.
+-/
 theorem b8b10_upper_bound_actual : B8B10UpperBoundStatement := by
   intro G hG
   by_cases hB8 : ContainsBook 8 G
