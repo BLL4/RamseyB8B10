@@ -1,5 +1,6 @@
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Combinatorics.SimpleGraph.StronglyRegular
+import Mathlib.Combinatorics.SimpleGraph.Copy
 
 /-!
 This file is a mathlib-backed first formalization pass for the proof in
@@ -54,7 +55,7 @@ def bookGraph (n : Nat) : SimpleGraph (Fin (n + 2)) where
 
 /-- "G contains a copy of `B_n`", matching the introduction's use of book subgraphs. -/
 def ContainsBook (n : Nat) (G : SimpleGraph Vertex) : Prop :=
-  Nonempty (SimpleGraph.Embedding (bookGraph n) G)
+  Nonempty (SimpleGraph.Copy (bookGraph n) G)
 
 /--
 The literal Ramsey upper-bound statement corresponding to the sentence in
